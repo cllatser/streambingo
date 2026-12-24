@@ -32,7 +32,7 @@
   }
   header { text-align: center; }
   h1 { font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
-  #estado { min-height: 1.35em; color: var(--tenue); }
+  header p { color: var(--tenue); }
   /* El tamaño se limita también por la altura, para que quepa entero con el móvil tumbado */
   .tarjeta {
     container-type: inline-size; width: min(100%, 860px, (100dvh - 190px) * 2);
@@ -69,14 +69,13 @@
 <body>
 <header>
   <h1>Tu cartón</h1>
-  <p id="estado" role="status"></p>
+  <p>Toca cada número cuando salga</p>
 </header>
 <div class="tarjeta"><main id="carton" aria-label="Cartón de bingo"></main></div>
 <button id="nuevo" type="button">Cambiar de cartón</button>
 <script>
 "use strict";
 const CLAVE = "streambingo-carton-v2", FILAS = 3, COLUMNAS = 8;
-const estado = document.getElementById("estado");
 const tablero = document.getElementById("carton");
 let carton;
 
@@ -145,7 +144,6 @@ function pintar() {
   for (const b of tablero.querySelectorAll("button")) {
     b.setAttribute("aria-pressed", carton.marcados.includes(Number(b.dataset.n)));
   }
-  estado.textContent = carton.marcados.length ? `${carton.marcados.length} de 15` : "Toca cada número cuando salga";
 }
 
 // El QR lleva el código de la partida tras #. Misma partida, mismo cartón; partida nueva, cartón nuevo.
