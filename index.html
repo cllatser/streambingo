@@ -16,11 +16,11 @@
   :root {
     color-scheme: light dark;
     --fondo: #f5f5f7; --tarjeta: #fff; --texto: #1d1d1f; --tenue: #6e6e73;
-    --relleno: #f0f0f3; --marcado: #1d1d1f; --sobre: #fff; --acento: #0071e3; --premio: #248a3d; --sombra: 0 8px 36px rgb(0 0 0 / .1);
+    --relleno: #f0f0f3; --marcado: #1d1d1f; --sobre: #fff; --acento: #0071e3; --sombra: 0 8px 36px rgb(0 0 0 / .1);
   }
   @media (prefers-color-scheme: dark) {
     :root { --fondo: #000; --tarjeta: #1c1c1e; --texto: #f5f5f7; --tenue: #98989d;
-            --relleno: #2c2c2e; --marcado: #ebebf0; --sobre: #1c1c1e; --acento: #0a84ff; --premio: #30d158; --sombra: none; }
+            --relleno: #2c2c2e; --marcado: #ebebf0; --sobre: #1c1c1e; --acento: #0a84ff; --sombra: none; }
   }
   * { box-sizing: border-box; margin: 0; }
   body {
@@ -33,7 +33,6 @@
   header { text-align: center; }
   h1 { font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
   #estado { min-height: 1.35em; color: var(--tenue); }
-  #estado.premio { color: var(--premio); font-weight: 600; }
   /* El tamaño se limita también por la altura, para que quepa entero con el móvil tumbado */
   .tarjeta {
     container-type: inline-size; width: min(100%, 860px, (100dvh - 190px) * 2);
@@ -47,7 +46,6 @@
   button.celda { cursor: pointer; touch-action: manipulation; transition: background .2s, color .2s, transform .15s; }
   button.celda:active { transform: scale(.92); }
   [aria-pressed="true"] { background: var(--marcado); color: var(--sobre); }
-  .linea[aria-pressed="true"] { background: var(--premio); color: var(--sobre); }
   .vacia { background: var(--acento); }
   button:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
   #nuevo { border: 0; background: none; color: var(--acento); font: inherit; padding: 10px; cursor: pointer; }
@@ -55,10 +53,9 @@
   @media (orientation: landscape) and (max-height: 500px) {
     body {
       height: 100dvh; min-height: 0; display: block; background: var(--tarjeta);
-      padding: 26px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     }
-    h1, #nuevo { display: none; }
-    header { position: fixed; inset: 3px 0 auto; font-size: 15px; line-height: 20px; }
+    header, #nuevo { display: none; }
     .tarjeta { container-type: size; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
     #carton {
       --d: min((100cqw - 42px) / 8, (100cqh - 16px) / 3); height: 100%; padding: 0; gap: 0;
@@ -145,17 +142,10 @@ function montar() {
 }
 
 function pintar() {
-  const completa = [0, 1, 2].map(f => carton.celdas.slice(f * COLUMNAS, (f + 1) * COLUMNAS)
-    .every(n => n === 0 || carton.marcados.includes(n)));
-  [...tablero.children].forEach((e, i) => {
-    if (!carton.celdas[i]) return;
-    e.setAttribute("aria-pressed", carton.marcados.includes(carton.celdas[i]));
-    e.classList.toggle("linea", completa[Math.floor(i / COLUMNAS)]);
-  });
-  const lineas = completa.filter(Boolean).length;
-  estado.classList.toggle("premio", lineas > 0);
-  estado.textContent = lineas === 3 ? "¡Bingo!" : lineas === 2 ? "¡2 líneas!" : lineas ? "¡Línea!"
-    : carton.marcados.length ? `${carton.marcados.length} de 15` : "Toca cada número cuando salga";
+  for (const b of tablero.querySelectorAll("button")) {
+    b.setAttribute("aria-pressed", carton.marcados.includes(Number(b.dataset.n)));
+  }
+  estado.textContent = carton.marcados.length ? `${carton.marcados.length} de 15` : "Toca cada número cuando salga";
 }
 
 // El QR lleva el código de la partida tras #. Misma partida, mismo cartón; partida nueva, cartón nuevo.
