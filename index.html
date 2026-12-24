@@ -16,11 +16,11 @@
   :root {
     color-scheme: light dark;
     --fondo: #f5f5f7; --tarjeta: #fff; --texto: #1d1d1f; --tenue: #6e6e73;
-    --relleno: #f0f0f3; --marcado: #1d1d1f; --sobre: #fff; --acento: #0071e3; --sombra: 0 8px 36px rgb(0 0 0 / .1);
+    --relleno: #f0f0f3; --marcado: #1d1d1f; --sobre: #fff; --acento: #0071e3; --premio: #248a3d; --sombra: 0 8px 36px rgb(0 0 0 / .1);
   }
   @media (prefers-color-scheme: dark) {
     :root { --fondo: #000; --tarjeta: #1c1c1e; --texto: #f5f5f7; --tenue: #98989d;
-            --relleno: #2c2c2e; --marcado: #ebebf0; --sobre: #1c1c1e; --acento: #0a84ff; --sombra: none; }
+            --relleno: #2c2c2e; --marcado: #ebebf0; --sobre: #1c1c1e; --acento: #0a84ff; --premio: #30d158; --sombra: none; }
   }
   * { box-sizing: border-box; margin: 0; }
   body {
@@ -33,7 +33,7 @@
   header { text-align: center; }
   h1 { font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
   #estado { min-height: 1.35em; color: var(--tenue); }
-  #estado.premio { color: var(--acento); font-weight: 600; }
+  #estado.premio { color: var(--premio); font-weight: 600; }
   /* El tamaño se limita también por la altura, para que quepa entero con el móvil tumbado */
   .tarjeta {
     container-type: inline-size; width: min(100%, 860px, (100dvh - 190px) * 2);
@@ -47,17 +47,24 @@
   button.celda { cursor: pointer; touch-action: manipulation; transition: background .2s, color .2s, transform .15s; }
   button.celda:active { transform: scale(.92); }
   [aria-pressed="true"] { background: var(--marcado); color: var(--sobre); }
-  .linea[aria-pressed="true"] { background: var(--acento); color: #fff; }
-  .vacia { background: radial-gradient(circle, var(--relleno) 0 9%, #0000 10%); }
+  .linea[aria-pressed="true"] { background: var(--premio); color: var(--sobre); }
+  .vacia { background: var(--acento); }
   button:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
   #nuevo { border: 0; background: none; color: var(--acento); font: inherit; padding: 10px; cursor: pointer; }
-  /* Móvil tumbado: título, estado y botón en una sola fila */
+  /* Móvil tumbado: el cartón ocupa toda la pantalla */
   @media (orientation: landscape) and (max-height: 500px) {
-    body { display: grid; grid-template: auto auto / 1fr 1fr; align-content: center; justify-items: center; gap: 10px 0; padding-block: 8px; }
-    header { display: flex; align-items: baseline; gap: 12px; justify-self: start; align-self: center; padding-left: 12px; }
-    h1 { font-size: 22px; }
-    #nuevo { grid-row: 1; grid-column: 2; justify-self: end; padding: 6px 12px; }
-    .tarjeta { grid-row: 2; grid-column: 1 / -1; width: min(100%, (100dvh - 74px) * 2); }
+    body {
+      height: 100dvh; min-height: 0; display: block; background: var(--tarjeta);
+      padding: 26px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    }
+    h1, #nuevo { display: none; }
+    header { position: fixed; inset: 3px 0 auto; font-size: 15px; line-height: 20px; }
+    .tarjeta { container-type: size; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+    #carton {
+      --d: min((100cqw - 42px) / 8, (100cqh - 16px) / 3); height: 100%; padding: 0; gap: 0;
+      grid-template: repeat(3, var(--d)) / repeat(8, var(--d)); place-content: space-between;
+    }
+    .celda { font-size: calc(var(--d) * .5); }
   }
   @media (prefers-reduced-motion: reduce) { button.celda { transition: none; } }
 </style>
@@ -166,6 +173,7 @@ tablero.addEventListener("click", e => {
   carton.marcados = carton.marcados.includes(n) ? carton.marcados.filter(x => x !== n) : [...carton.marcados, n];
   guardar();
   pintar();
+  pantallaCompleta();
 });
 document.getElementById("nuevo").addEventListener("click", () => {
   if (carton.marcados.length && !confirm("Perderás los números marcados. ¿Cambiar de cartón?")) return;
@@ -175,6 +183,21 @@ document.getElementById("nuevo").addEventListener("click", () => {
 });
 addEventListener("hashchange", abrir);
 abrir();
+
+// Tumbado, el primer toque oculta también las barras del navegador (los navegadores exigen un toque;
+// Safari en iPhone no lo permite). Si el jugador sale, no se insiste hasta que vuelva a girar el móvil.
+const tumbado = matchMedia("(orientation: landscape) and (max-height: 500px)");
+let ofrecida = false;
+function pantallaCompleta() {
+  if (!tumbado.matches || ofrecida || document.fullscreenElement) return;
+  ofrecida = true;
+  document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
+}
+screen.orientation?.addEventListener("change", () => {
+  if (screen.orientation.type.startsWith("landscape")) return;
+  ofrecida = false;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+});
 
 // Que la pantalla no se apague durante la partida (si el navegador lo permite)
 async function despierta() {
