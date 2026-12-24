@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- La página no carga ni envía nada: solo puede usar lo que hay en este fichero -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Tu cartón · StreamBingo</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --fondo: #f5f5f7; --tarjeta: #fff; --texto: #1d1d1f; --tenue: #6e6e73;
+    --celda: #f0f0f3; --marcado: #1d1d1f; --sobre: #fff; --acento: #0071e3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fondo: #000; --tarjeta: #1c1c1e; --texto: #f5f5f7; --tenue: #98989d;
+            --celda: #2c2c2e; --marcado: #ebebf0; --sobre: #1c1c1e; --acento: #0a84ff; }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 20px; padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+    background: var(--fondo); color: var(--texto); -webkit-tap-highlight-color: transparent;
+    font: 17px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+  header, footer { text-align: center; }
+  h1 { font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+  #estado { color: var(--tenue); min-height: 1.35em; }
+  #estado.premio { color: var(--acento); font-weight: 600; }
+  main {
+    width: min(100%, 420px, 62dvh); padding: 14px; border-radius: 28px; background: var(--tarjeta);
+    box-shadow: 0 8px 30px rgb(0 0 0 / .08); display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+  }
+  main button {
+    aspect-ratio: 1; border: 0; border-radius: 50%; background: var(--celda); color: var(--texto);
+    font-family: inherit; font-weight: 600; font-size: clamp(22px, 8vw, 34px); line-height: 1; padding: 0; font-variant-numeric: tabular-nums;
+    touch-action: manipulation; cursor: pointer; transition: background .2s, color .2s, transform .15s;
+  }
+  main button:active { transform: scale(.94); }
+  main button[aria-pressed="true"] { background: var(--marcado); color: var(--sobre); }
+  main button.linea { background: var(--acento); color: #fff; }
+  button:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+  #nuevo { border: 0; background: none; color: var(--acento); font: inherit; padding: 12px; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { main button { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tu cartón</h1>
+  <p id="estado" role="status"></p>
+</header>
+<main id="carton" aria-label="Cartón de bingo"></main>
+<footer><button id="nuevo" type="button">Cambiar de cartón</button></footer>
+<script>
+"use strict";
+const CLAVE = "streambingo-carton";
+const estado = document.getElementById("estado");
+const tablero = document.getElementById("carton");
+let carton;
+
+// Entero uniforme en [0, n) con el generador criptográfico del navegador
+function azar(n) {
+  const limite = Math.floor(2 ** 32 / n) * n, v = new Uint32Array(1);
+  do crypto.getRandomValues(v); while (v[0] >= limite);
+  return v[0] % n;
+}
+
+// 4x4: cada columna tiene 4 números de su veintena (1-20, 21-40, 41-60, 61-80)
+function generar(partida) {
+  const columnas = [0, 1, 2, 3].map(c => {
+    const bolsa = Array.from({ length: 20 }, (_, i) => c * 20 + i + 1);
+    return Array.from({ length: 4 }, () => bolsa.splice(azar(bolsa.length), 1)[0]).sort((a, b) => a - b);
+  });
+  const numeros = [];
+  for (let f = 0; f < 4; f++) for (let c = 0; c < 4; c++) numeros.push(columnas[c][f]);
+  return { partida, numeros, marcados: [] };
+}
+
+function guardar() {
+  try { localStorage.setItem(CLAVE, JSON.stringify(carton)); } catch { /* modo privado: sigue sin guardar */ }
+}
+
+function leer() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CLAVE));
+    const n = c.numeros;
+    const bien = Array.isArray(n) && n.length === 16 && new Set(n).size === 16 && Array.isArray(c.marcados) &&
+      n.every((x, i) => Number.isInteger(x) && Math.floor((x - 1) / 20) === i % 4);
+    return bien ? { partida: String(c.partida), numeros: n, marcados: c.marcados.filter(x => n.includes(x)) } : null;
+  } catch { return null; }
+}
+
+function pintar() {
+  const marcado = carton.numeros.map(n => carton.marcados.includes(n));
+  const lineas = [0, 1, 2, 3].filter(f => marcado.slice(f * 4, f * 4 + 4).every(Boolean));
+  [...tablero.children].forEach((b, i) => {
+    b.textContent = carton.numeros[i];
+    b.setAttribute("aria-pressed", marcado[i]);
+    b.classList.toggle("linea", lineas.includes(Math.floor(i / 4)));
+  });
+  estado.classList.toggle("premio", lineas.length > 0);
+  estado.textContent = lineas.length === 4 ? "¡Bingo!"
+    : lineas.length ? (lineas.length === 1 ? "¡Línea!" : `¡${lineas.length} líneas!`)
+    : carton.marcados.length ? `${carton.marcados.length} de 16`
+    : "Toca cada número cuando salga";
+}
+
+// El QR lleva el código de la partida tras #. Misma partida, mismo cartón; partida nueva, cartón nuevo.
+function abrir() {
+  const partida = /^#[a-z0-9]{1,16}$/.test(location.hash) ? location.hash.slice(1) : "";
+  carton = leer();
+  if (!carton || (partida && partida !== carton.partida)) carton = generar(partida);
+  guardar();
+  pintar();
+}
+
+for (let i = 0; i < 16; i++) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.addEventListener("click", () => {
+    const n = carton.numeros[i];
+    carton.marcados = carton.marcados.includes(n) ? carton.marcados.filter(x => x !== n) : [...carton.marcados, n];
+    guardar();
+    pintar();
+  });
+  tablero.append(b);
+}
+document.getElementById("nuevo").addEventListener("click", () => {
+  if (carton.marcados.length && !confirm("Perderás los números marcados. ¿Cambiar de cartón?")) return;
+  carton = generar(carton.partida);
+  guardar();
+  pintar();
+});
+addEventListener("hashchange", abrir);
+abrir();
+
+// Que la pantalla no se apague durante la partida (si el navegador lo permite)
+async function despierta() {
+  try { if (document.visibilityState === "visible") await navigator.wakeLock?.request("screen"); } catch { /* opcional */ }
+}
+document.addEventListener("visibilitychange", despierta);
+despierta();
+</script>
+</body>
+</html>
