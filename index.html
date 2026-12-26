@@ -39,11 +39,17 @@
   h1 { font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
   header p { color: var(--tenue); }
   /* El tamaño se limita también por la altura, para que quepa entero con el móvil tumbado */
+  #cartones { display: grid; gap: 16px; width: min(100%, 860px, (100dvh - 256px) * 1.59); }
+  #cartones.varios { width: min(100%, 860px); }
+  @media (min-width: 900px) {
+    #cartones.varios { grid-template-columns: 1fr 1fr; width: min(100%, 1300px, max(860px, (100dvh - 272px) * 1.59)); }
+    #cartones.dos { width: min(100%, 1300px); }
+  }
   .tarjeta {
-    container-type: inline-size; width: min(100%, 860px, (100dvh - 256px) * 1.59);
+    container-type: inline-size; min-width: 0;
     background: var(--tarjeta); border-radius: 28px; box-shadow: var(--sombra);
   }
-  #carton { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3cqw 1.2cqw; padding: 5.5cqw 3cqw; }
+  .carton { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3cqw 1.2cqw; padding: 5.5cqw 3cqw; }
   .celda {
     aspect-ratio: 1; display: grid; place-items: center; border: 0; padding: 0; border-radius: 50%;
     background: var(--relleno); color: var(--texto); font: 20px/1 Cifras, sans-serif; font-size: 5.3cqw;
@@ -57,21 +63,39 @@
   button:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
   #nuevo { border: 0; background: none; color: var(--acento); font: inherit; padding: 10px; cursor: pointer; }
   .opciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  .mandos { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; }
+  .cuantos { display: flex; align-items: center; gap: 6px; }
+  .cuantos span { margin-right: 4px; color: var(--tenue); }
+  .cuantos button {
+    width: 44px; height: 44px; padding: 0; border: 1.5px solid var(--tenue); border-radius: 50%;
+    background: none; color: var(--texto); font: inherit; cursor: pointer;
+  }
+  .cuantos [aria-pressed="true"] { background: var(--texto); border-color: var(--texto); color: var(--fondo); }
+  #puntos { display: none; }
   .opciones button {
     min-height: 44px; padding: 0 18px; border: 1.5px solid var(--tenue); border-radius: 22px;
     background: none; color: var(--texto); font: inherit; font-size: 15px; cursor: pointer;
   }
   .opciones [aria-pressed="true"] { background: var(--texto); border-color: var(--texto); color: var(--fondo); }
   .opciones [aria-pressed="true"]::before { content: "✓ "; }
-  /* Móvil tumbado: el cartón ocupa toda la pantalla */
+  /* Móvil tumbado: cada cartón ocupa toda la pantalla y se pasa al siguiente deslizando */
   @media (orientation: landscape) and (max-height: 500px) {
     body {
       height: 100dvh; min-height: 0; display: block; background: var(--tarjeta);
       padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     }
-    header, #nuevo, .opciones { display: none; }
-    .tarjeta { container-type: size; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
-    #carton {
+    header, .mandos, .opciones { display: none; }
+    #cartones, #cartones.varios {
+      display: flex; gap: 24px; width: 100%; height: 100%;
+      overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
+    }
+    #cartones::-webkit-scrollbar { display: none; }
+    #cartones.varios { height: calc(100% - 10px); }
+    #cartones.varios + #puntos { display: flex; justify-content: center; align-items: end; gap: 8px; height: 10px; }
+    #puntos i { width: 6px; height: 6px; border-radius: 50%; background: var(--tenue); opacity: .4; }
+    #puntos i.actual { background: var(--acento); opacity: 1; }
+    .tarjeta { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; container-type: size; height: 100%; border-radius: 0; box-shadow: none; }
+    .carton {
       --d: min((100cqw - 42px) / 8, (100cqh - 24px) / 4); height: 100%; padding: 0; gap: 0;
       grid-template: repeat(4, var(--d)) / repeat(8, var(--d)); place-content: space-between;
     }
@@ -107,8 +131,12 @@ aplicarAspecto();
   <h1>StreamBingo</h1>
   <p>Toca cada número cuando salga</p>
 </header>
-<div class="tarjeta"><main id="carton" aria-label="Cartón de bingo"></main></div>
-<button id="nuevo" type="button">Cambiar de cartón</button>
+<main id="cartones"></main>
+<div id="puntos" aria-hidden="true"></div>
+<div class="mandos">
+  <div class="cuantos" id="cuantos" role="group" aria-label="Número de cartones"><span>Cartones</span></div>
+  <button id="nuevo" type="button"></button>
+</div>
 <div class="opciones" role="group" aria-label="Aspecto">
   <button id="oscuro" type="button">Modo oscuro</button>
   <button id="daltonico" type="button">Modo daltónicos</button>
@@ -116,9 +144,10 @@ aplicarAspecto();
 <script>
 "use strict";
 const CLAVE = "streambingo-carton-v2", FILAS = 4, COLUMNAS = 8, POR_FILA = 5;
-const NUMEROS = FILAS * POR_FILA, INDICES = [...Array(FILAS).keys()];
-const tablero = document.getElementById("carton");
-let carton;
+const NUMEROS = FILAS * POR_FILA, INDICES = [...Array(FILAS).keys()], MAXIMO = 4;
+const tablero = document.getElementById("cartones"), puntos = document.getElementById("puntos");
+const cuantos = document.getElementById("cuantos"), nuevo = document.getElementById("nuevo");
+let juego;  // { partida, cartones: [{ celdas, marcados }] }
 
 // Entero uniforme en [0, n) con el generador criptográfico del navegador
 function azar(n) {
@@ -131,7 +160,7 @@ function azar(n) {
 const columnaDe = n => Math.min(Math.floor(n / 10), COLUMNAS - 1);
 
 // 20 números: 5 por fila; 3 en cuatro columnas y 2 en las otras cuatro. Las casillas vacías valen 0.
-function generar(partida) {
+function generar() {
   let huecos;
   do {
     const columnas = [...Array(COLUMNAS).keys()];
@@ -149,74 +178,132 @@ function generar(partida) {
     const numeros = filas.map(() => bolsa.splice(azar(bolsa.length), 1)[0]).sort((a, b) => a - b);
     filas.forEach((f, i) => { celdas[f * COLUMNAS + c] = numeros[i]; });
   });
-  return { partida, celdas, marcados: [] };
+  return { celdas, marcados: [] };
 }
 
+const generarVarios = n => Array.from({ length: n }, generar);
+
 function guardar() {
-  try { localStorage.setItem(CLAVE, JSON.stringify(carton)); } catch { /* modo privado: sigue sin guardar */ }
+  try { localStorage.setItem(CLAVE, JSON.stringify(juego)); } catch { /* modo privado: sigue sin guardar */ }
+}
+
+// Un cartón guardado, o null si está dañado o es de un formato antiguo
+function validar(c) {
+  const k = c.celdas, llenas = k.filter(n => n !== 0);
+  const bien = k.length === FILAS * COLUMNAS && llenas.length === NUMEROS && new Set(llenas).size === NUMEROS &&
+    k.every((n, i) => n === 0 || (Number.isInteger(n) && n >= 1 && n <= 80 && columnaDe(n) === i % COLUMNAS)) &&
+    INDICES.every(f => k.slice(f * COLUMNAS, (f + 1) * COLUMNAS).filter(Boolean).length === POR_FILA);
+  return bien ? { celdas: k, marcados: llenas.filter(n => c.marcados.includes(n)) } : null;
 }
 
 function leer() {
   try {
-    const c = JSON.parse(localStorage.getItem(CLAVE)), k = c.celdas;
-    const llenas = k.filter(n => n !== 0);
-    const bien = Array.isArray(k) && k.length === FILAS * COLUMNAS && llenas.length === NUMEROS && new Set(llenas).size === NUMEROS &&
-      k.every((n, i) => n === 0 || (Number.isInteger(n) && n >= 1 && n <= 80 && columnaDe(n) === i % COLUMNAS)) &&
-      INDICES.every(f => k.slice(f * COLUMNAS, (f + 1) * COLUMNAS).filter(Boolean).length === POR_FILA) &&
-      Array.isArray(c.marcados);
-    return bien ? { partida: String(c.partida), celdas: k, marcados: llenas.filter(n => c.marcados.includes(n)) } : null;
+    const j = JSON.parse(localStorage.getItem(CLAVE));
+    // Antes se guardaba un solo cartón, sin lista
+    const cartones = (j.cartones ?? [j]).map(validar);
+    const bien = cartones.length >= 1 && cartones.length <= MAXIMO && cartones.every(Boolean);
+    return bien ? { partida: String(j.partida), cartones } : null;
   } catch { return null; }
 }
 
-function montar() {
-  tablero.replaceChildren(...carton.celdas.map(n => {
-    const celda = document.createElement(n ? "button" : "div");
-    celda.className = n ? "celda" : "celda vacia";
-    if (n) {
-      celda.type = "button";
-      celda.dataset.n = n;
-      celda.textContent = n;
-    } else {
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("aria-hidden", "true");
-      svg.append(document.createElementNS("http://www.w3.org/2000/svg", "use"));
-      svg.firstChild.setAttribute("href", "#logo");
-      celda.append(svg);
-    }
-    return celda;
-  }));
-  pintar();
+function crearCelda(n) {
+  const celda = document.createElement(n ? "button" : "div");
+  celda.className = n ? "celda" : "celda vacia";
+  if (n) {
+    celda.type = "button";
+    celda.dataset.n = n;
+    celda.textContent = n;
+  } else {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("aria-hidden", "true");
+    svg.append(document.createElementNS("http://www.w3.org/2000/svg", "use"));
+    svg.firstChild.setAttribute("href", "#logo");
+    celda.append(svg);
+  }
+  return celda;
 }
+
+function montar() {
+  const total = juego.cartones.length;
+  tablero.className = total === 1 ? "" : total === 2 ? "varios dos" : "varios";
+  tablero.replaceChildren(...juego.cartones.map((c, i) => {
+    const tarjeta = document.createElement("div"), carton = document.createElement("div");
+    tarjeta.className = "tarjeta";
+    carton.className = "carton";
+    carton.dataset.i = i;
+    carton.setAttribute("role", "group");
+    carton.setAttribute("aria-label", total === 1 ? "Cartón de bingo" : `Cartón ${i + 1} de ${total}`);
+    carton.append(...c.celdas.map(crearCelda));
+    tarjeta.append(carton);
+    return tarjeta;
+  }));
+  puntos.replaceChildren(...juego.cartones.map(() => document.createElement("i")));
+  nuevo.textContent = total === 1 ? "Cambiar de cartón" : "Cambiar los cartones";
+  for (const b of cuantos.querySelectorAll("button")) b.setAttribute("aria-pressed", Number(b.textContent) === total);
+  pintar();
+  senalar();
+}
+
+// Móvil tumbado: punto del cartón que se está viendo
+function senalar() {
+  const paso = tablero.scrollWidth / juego.cartones.length;
+  const actual = Math.round(tablero.scrollLeft / paso) || 0;
+  [...puntos.children].forEach((p, i) => p.classList.toggle("actual", i === actual));
+}
+tablero.addEventListener("scroll", senalar, { passive: true });
 
 function pintar() {
   for (const b of tablero.querySelectorAll("button")) {
-    b.setAttribute("aria-pressed", carton.marcados.includes(Number(b.dataset.n)));
+    const { marcados } = juego.cartones[b.parentElement.dataset.i];
+    b.setAttribute("aria-pressed", marcados.includes(Number(b.dataset.n)));
   }
 }
 
-// El QR lleva el código de la partida tras #. Misma partida, mismo cartón; partida nueva, cartón nuevo.
+// El QR lleva el código de la partida tras #. Misma partida, mismos cartones; partida nueva, otros tantos nuevos.
 function abrir() {
   const partida = /^#[a-z0-9]{1,16}$/.test(location.hash) ? location.hash.slice(1) : "";
-  carton = leer();
-  if (!carton || (partida && partida !== carton.partida)) carton = generar(partida);
+  juego = leer();
+  if (!juego || (partida && partida !== juego.partida)) juego = { partida, cartones: generarVarios(juego?.cartones.length ?? 1) };
   guardar();
   montar();
 }
 
+// Solo se marca en el cartón que se toca, aunque el número esté también en otro
 tablero.addEventListener("click", e => {
-  const n = Number(e.target.closest("button")?.dataset.n);
-  if (!n) return;
-  carton.marcados = carton.marcados.includes(n) ? carton.marcados.filter(x => x !== n) : [...carton.marcados, n];
+  const boton = e.target.closest("button");
+  if (!boton) return;
+  const n = Number(boton.dataset.n), c = juego.cartones[boton.parentElement.dataset.i];
+  c.marcados = c.marcados.includes(n) ? c.marcados.filter(x => x !== n) : [...c.marcados, n];
   guardar();
   pintar();
   pantallaCompleta();
 });
-document.getElementById("nuevo").addEventListener("click", () => {
-  if (carton.marcados.length && !confirm("Perderás los números marcados. ¿Cambiar de cartón?")) return;
-  carton = generar(carton.partida);
+const hayMarcas = cartones => cartones.some(c => c.marcados.length);
+nuevo.addEventListener("click", () => {
+  const total = juego.cartones.length;
+  if (hayMarcas(juego.cartones) &&
+    !confirm(`Perderás los números marcados. ¿Cambiar ${total === 1 ? "de cartón" : `los ${total} cartones`}?`)) return;
+  juego.cartones = generarVarios(total);
   guardar();
   montar();
 });
+// Al añadir se conservan los que hay; al quitar, se quitan los últimos
+function ponerCartones(n) {
+  const sobran = juego.cartones.slice(n);
+  if (hayMarcas(sobran) && !confirm(sobran.length === 1
+    ? "El último cartón tiene números marcados. ¿Quitarlo?"
+    : `Se quitarán los ${sobran.length} últimos cartones y hay números marcados. ¿Quitarlos?`)) return;
+  juego.cartones = [...juego.cartones.slice(0, n), ...generarVarios(Math.max(0, n - juego.cartones.length))];
+  guardar();
+  montar();
+}
+for (let n = 1; n <= MAXIMO; n++) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = n;
+  b.addEventListener("click", () => ponerCartones(n));
+  cuantos.append(b);
+}
 function cambiarAspecto(cambio) {
   aspecto = { ...aspecto, ...cambio };
   try { localStorage.setItem(ASPECTO, JSON.stringify(aspecto)); } catch { /* modo privado */ }
